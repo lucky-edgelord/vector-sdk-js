@@ -1,13 +1,13 @@
 # BDScript on Vector
 
-`vector-sdk/bdscript` runs **BDScript 2** (Bot Designer for Discord) and **D.js-BDscript** code on Vector. Every
+`vector-sdk-js/bdscript` runs **BDScript 2** (Bot Designer for Discord) and **D.js-BDscript** code on Vector. Every
 BDFD function (wiki and changelog), every function in D.js-BDscript, and a set of Vector-only functions are
 implemented: see the [function reference](bdscript-functions.md). A test checks the list stays complete.
 
 ## Run a bot
 
 ```sh
-npm install vector-sdk
+npm install vector-sdk-js
 VECTOR_NSEC=nsec1... vector-bdscript run ./my-bot      # files reload when they change
 vector-bdscript check ./my-bot                         # syntax-check every command
 vector-bdscript functions                              # list functions and their status
@@ -32,7 +32,7 @@ Header keys: `trigger` (a full trigger such as `!ping`, or a callback such as `$
 ## From JavaScript
 
 ```js
-const { BDBot } = require("vector-sdk/bdscript");
+const { BDBot } = require("vector-sdk-js/bdscript");
 
 const bot = new BDBot({ prefix: "!", database: "./bdscript.db" });   // SQLite
 bot.variables({ money: 0 });
@@ -50,8 +50,8 @@ bot.login(process.env.VECTOR_NSEC);
 ## Inside a regular discord.js bot
 
 ```js
-const { Client } = require("vector-sdk");
-const { BDScript, BDScriptError } = require("vector-sdk/bdscript");
+const { Client } = require("vector-sdk-js");
+const { BDScript, BDScriptError } = require("vector-sdk-js/bdscript");
 
 const client = new Client();
 const bd = new BDScript(client);                      // adds listeners; your own handlers keep working

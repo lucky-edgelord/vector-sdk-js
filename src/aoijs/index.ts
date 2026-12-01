@@ -1,7 +1,7 @@
 /**
  * aoi.js's client API for Vector, on the BDScript engine.
  *
- *     const { AoiClient } = require("vector-sdk/aoijs");   // or require("aoi.js") under vector-sdk/register
+ *     const { AoiClient } = require("vector-sdk-js/aoijs");   // or require("aoi.js") under vector-sdk-js/register
  *     const client = new AoiClient({ token: process.env.VECTOR_NSEC, prefix: "!", intents: ["MessageContent"], events: ["onMessage"] });
  *     client.command({ name: "ping", code: "Pong! $ping ms" });
  *

@@ -1,11 +1,11 @@
-# vector-sdk (JavaScript / TypeScript)
+# vector-sdk-js (JavaScript / TypeScript)
 
 **An unofficial, community-maintained, discord.js-style library for [Vector](https://vectorapp.io) messenger bots, powered by the official Rust [`vector_sdk`](https://crates.io/crates/vector_sdk).**
 
 If you've written a discord.js bot, you already know this library: `Client`, `EmbedBuilder`, `ActionRowBuilder`, `SlashCommandBuilder`, collectors, permissions, managers. Underneath, every network, crypto and storage call runs in the Rust SDK (compiled into a native addon with [napi-rs](https://napi.rs)), so you get its MLS-style Communities, NIP-17 DMs, Mini Apps and voice without writing any Rust. It ships TypeScript sources compiled to JS with `.d.ts` files, so it works from both languages.
 
 ```js
-const { Client, Events } = require("vector-sdk");
+const { Client, Events } = require("vector-sdk-js");
 
 const client = new Client({ intents: [] });
 
@@ -34,6 +34,17 @@ It also runs **BDScript 2** (Bot Designer for Discord) and **D.js-BDscript** bot
 Requires **Node ≥ 22.5** (webhooks and BDScript storage use the built-in `node:sqlite`).
 
 ```sh
+npm install vector-sdk-js
+```
+
+npm picks a prebuilt native addon for your platform, so you don't need Rust. Prebuilt platforms: Linux x64 and arm64
+(glibc and musl/Alpine), macOS (Intel and Apple Silicon) and Windows x64. The packages are published as
+`vector-sdk-js-<platform>` and installed automatically as optional dependencies. (The npm name `vector-sdk` belongs to
+someone else, so this package is `vector-sdk-js`.)
+
+To build from source instead (other platforms, or opt-in features):
+
+```sh
 git clone https://github.com/lucky-edgelord/vector-sdk-js
 cd vector-sdk-js
 npm install
@@ -41,9 +52,9 @@ npm run build:native   # compiles the Rust addon (needs a Rust toolchain and cma
 npm run build          # compiles the TypeScript to dist/
 ```
 
-The native build needs [rustup](https://rustup.rs) and `cmake` (for the Opus voice codec). The first build takes a few
-minutes; later builds reuse the cache. It produces `native/vector_sdk_js.<platform>-<arch>.node`, which is gitignored, so
-build it on every OS you deploy to. Prebuilt addons and an npm release are not published yet.
+The native build needs [rustup](https://rustup.rs) and `cmake` (for the Opus voice codec). It produces
+`native/vector_sdk_js.<platform>.node`, which the loader prefers over the prebuilt packages. Set
+`NAPI_RS_NATIVE_LIBRARY_PATH` to load an addon from somewhere else.
 
 Voice and Mini Apps are built by default. Speech-to-text (whisper.cpp), Tor and I2P are opt-in Cargo features
 (`cd native && cargo build --release --features whisper,tor`). `Client.sdkVersion` and the native `features()` tell
@@ -98,7 +109,7 @@ No edits needed: run it through the compat runner and `require("discord.js")` re
 
 ```sh
 npx vector-port check ./my-bot           # Discord ids, INTEGER id columns, Discord-only APIs
-VECTOR_NSEC=nsec1… npx vector-run ./my-bot/index.js     # same as: node -r vector-sdk/register index.js
+VECTOR_NSEC=nsec1… npx vector-run ./my-bot/index.js     # same as: node -r vector-sdk-js/register index.js
 ```
 
 `vector-run` also aliases `@discordjs/builders`, `@discordjs/rest`, `@discordjs/voice`, `discord-api-types` and
@@ -109,7 +120,7 @@ the API: IDs are strings (use TEXT columns, not INTEGER) and there's no presence
 ## Slash commands
 
 ```js
-const { SlashCommandBuilder } = require("vector-sdk");
+const { SlashCommandBuilder } = require("vector-sdk-js");
 
 await client.application.commands.set([
   new SlashCommandBuilder().setName("echo").setDescription("Repeat text")
@@ -128,7 +139,7 @@ can't express stay unregistered, and a `warn` event says so.
 ## Embeds
 
 ```js
-const { EmbedBuilder } = require("vector-sdk");
+const { EmbedBuilder } = require("vector-sdk-js");
 
 await channel.send({
   embeds: [new EmbedBuilder().setTitle("Deploy succeeded").setDescription("Release **v1.4.2** is live.")
@@ -144,7 +155,7 @@ and attached.
 ## Buttons, selects, modals
 
 ```js
-const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("vector-sdk");
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle } = require("vector-sdk-js");
 
 const row = new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId("yes").setLabel("Yes").setEmoji("✅").setStyle(ButtonStyle.Success),
@@ -169,7 +180,7 @@ await channel.send("hello :wave:");
 ## Voice
 
 ```js
-const { createAudioResource } = require("vector-sdk");
+const { createAudioResource } = require("vector-sdk-js");
 
 const connection = await voiceChannel.join();
 await connection.playAndWait(createAudioResource("song.mp3"));   // needs ffmpeg on PATH; PCM Buffers work too
@@ -217,7 +228,7 @@ $setUserVar[money;$sum[$getUserVar[money];100]]
 From JavaScript, either run a whole bot or attach the engine to a client you already have and call it directly:
 
 ```js
-const { BDBot, BDScript, BDScriptError } = require("vector-sdk/bdscript");
+const { BDBot, BDScript, BDScriptError } = require("vector-sdk-js/bdscript");
 
 const bot = new BDBot({ prefix: "!" });                       // its own Client, SQLite storage
 bot.variables({ money: 0 });
@@ -243,7 +254,7 @@ Prefer aoi.js's API? `AoiClient` gives you `client.command({...})`, `readyComman
 `code` strings are BDScript, and storage is SQLite.
 
 ```js
-const { AoiClient } = require("vector-sdk/aoijs");
+const { AoiClient } = require("vector-sdk-js/aoijs");
 
 const client = new AoiClient({ prefix: "!", database: { path: "./database/aoi.db" } });
 client.variables({ coins: 0 });
@@ -291,7 +302,7 @@ second. `new Client({ replyOrdering: false })` turns it off.
 - **No presence.** `setPresence` is a no-op; `setActivity` sets the bot's profile status.
 - **Slash commands are bot-wide**, can't be unregistered at runtime, and subcommands become `cmd-sub`.
 - **One `dataDir` per bot.** Run several identities in one process by giving each `Client` its own `dataDir`.
-- **Native addon per platform.** Build it on the OS you deploy to.
+- **Native addon per platform.** Prebuilt for the platforms above; anything else needs `npm run build:native`.
 
 ## Development
 
@@ -300,6 +311,9 @@ npm install
 npm run build:native   # Rust addon
 npm test               # type-checks, then runs the offline tests against a fake native bot
 ```
+
+Releases: bump the version with `npm version <x.y.z>` (it updates the platform packages in `npm/` too), push the tag,
+and the `native` workflow builds every platform and publishes to npm with the `NPM_TOKEN` secret.
 
 Layout: `native/` is the napi-rs binding (one `NativeBot.call(method, args, bytes)` dispatcher over `vector_sdk`),
 and `src/` is the discord.js-style API built on top. Tests swap in a fake native module with `setNativeModule()`.

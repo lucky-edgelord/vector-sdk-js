@@ -1,6 +1,6 @@
 # BDScript example bot
 
-    npm install vector-sdk
+    npm install vector-sdk-js
     VECTOR_NSEC=nsec1... vector-bdscript run examples/bdscript
 
 Commands: `!ping`, `!balance` (also `/balance`), `!daily`, `!top`, `!poll <question>` (buttons),

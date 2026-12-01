@@ -1,5 +1,5 @@
 {
-  "name": "vector-sdk",
+  "name": "vector-sdk-js",
   "version": "0.1.0",
   "description": "An unofficial, community-maintained, discord.js-style library for Vector messenger bots, powered by the official Rust vector_sdk",
   "license": "MIT",
@@ -7,11 +7,23 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./register": "./dist/compat/register.js",
-    "./webhooks": { "types": "./dist/webhooks/index.d.ts", "default": "./dist/webhooks/index.js" },
-    "./bdscript": { "types": "./dist/bdscript/index.d.ts", "default": "./dist/bdscript/index.js" },
-    "./aoijs": { "types": "./dist/aoijs/index.d.ts", "default": "./dist/aoijs/index.js" },
+    "./webhooks": {
+      "types": "./dist/webhooks/index.d.ts",
+      "default": "./dist/webhooks/index.js"
+    },
+    "./bdscript": {
+      "types": "./dist/bdscript/index.d.ts",
+      "default": "./dist/bdscript/index.js"
+    },
+    "./aoijs": {
+      "types": "./dist/aoijs/index.d.ts",
+      "default": "./dist/aoijs/index.js"
+    },
     "./package.json": "./package.json"
   },
   "bin": {
@@ -20,19 +32,58 @@
     "vector-webhooks": "bin/vector-webhooks.js",
     "vector-bdscript": "bin/vector-bdscript.js"
   },
-  "files": ["dist", "bin", "native/index.js", "native/*.node", "README.md", "LICENSE", "THIRD_PARTY_NOTICES.md"],
-  "engines": { "node": ">=22.5" },
+  "files": [
+    "dist",
+    "bin",
+    "native/index.js",
+    "native/*.node",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=22.5"
+  },
   "scripts": {
-    "build:native": "cd native && cargo build --release && node ../scripts/copy-native.js",
+    "build:native": "napi build --platform --release --manifest-path native/Cargo.toml --output-dir native --js index.js --no-dts-header --dts index.native.d.ts",
     "build": "tsc -p tsconfig.json",
     "test": "node --test --test-reporter=spec dist-test/test/*.test.js",
     "pretest": "tsc -p tsconfig.test.json",
-    "lint": "tsc -p tsconfig.json --noEmit"
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "artifacts": "napi artifacts --output-dir artifacts --npm-dir npm",
+    "create-npm-dirs": "napi create-npm-dirs",
+    "prepublishOnly": "napi prepublish -t npm --no-gh-release",
+    "version": "napi version"
   },
-  "keywords": ["vector", "nostr", "bot", "discord.js", "messenger", "sdk"],
-  "repository": { "type": "git", "url": "https://github.com/lucky-edgelord/vector-sdk-js" },
+  "keywords": [
+    "vector",
+    "nostr",
+    "bot",
+    "discord.js",
+    "messenger",
+    "sdk"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lucky-edgelord/vector-sdk-js"
+  },
   "devDependencies": {
+    "@napi-rs/cli": "^3.11.1",
     "@types/node": "^22.10.0",
     "typescript": "^5.6.0"
-  }
+  },
+  "napi": {
+    "binaryName": "vector_sdk_js",
+    "packageName": "vector-sdk-js",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-gnu",
+      "aarch64-unknown-linux-musl",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc"
+    ]
+  },
+  "optionalDependencies": {}
 }

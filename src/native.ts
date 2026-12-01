@@ -45,7 +45,7 @@ export function native(): NativeModule {
     } catch (e) {
       throw new Error(
         `vector-sdk: the native addon for ${process.platform}-${process.arch} could not be loaded ` +
-          `(${(e as Error).message}). Build it with \`npm run build:native\` (needs Rust).`,
+          `(${(e as Error).message}). Reinstall vector-sdk-js so npm fetches the prebuilt addon for this platform, or build it with \`npm run build:native\` (needs Rust).`,
       );
     }
   }
