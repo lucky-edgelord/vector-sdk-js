@@ -58,8 +58,12 @@ jobs:
             if command -v apk >/dev/null; then
               apk add --no-cache build-base cmake perl linux-headers curl git
               export RUSTFLAGS="-C target-feature=-crt-static"   # a cdylib on musl links libc dynamically
+              # napi-rs names a cross linker for musl targets; this is a native build, so use the system gcc.
+              export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=gcc CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_LINKER=gcc
             else
-              apt-get update -qq && apt-get install -y -qq cmake >/dev/null
+              # Kitware's cmake release (bullseye's apt mirror is archived and its cmake is old).
+              curl -sSfL "https://github.com/Kitware/CMake/releases/download/v3.31.6/cmake-3.31.6-linux-$(uname -m).tar.gz" \
+                | tar xz --strip-components=1 -C /usr/local
             fi
             curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             . "$HOME/.cargo/env"
