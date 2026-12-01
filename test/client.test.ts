@@ -54,6 +54,18 @@ test("buttons become reactions and taps become ButtonInteractions", async () => 
   await client.destroy();
 });
 
+test("raw API JSON buttons (emoji as {name}) also become taps", async () => {
+  const { client, bot } = await readyClient();
+  const ch: any = client.channels.resolve(CHANNEL);
+  const sent = await ch.send({ content: "ok?", components: [{ type: 1, components: [{ type: 2, style: 1, label: "OK", custom_id: "ok", emoji: { name: "👍" } }] }] });
+  assert.ok(bot.calls.some((c) => c.method === "channel_react" && c.args.emoji === "👍"));
+  const got = new Promise<any>((r) => client.on("interactionCreate", r));
+  bot.push({ type: "reaction_add", chat_id: CHANNEL, message: { id: sent.id, content: "ok?", at: Date.now(), mine: true, reactions: [] }, reaction: { id: "r9", emoji: "👍", author_id: ALICE }, at: Date.now() });
+  const i = await got;
+  assert.equal(i.customId, "ok");
+  await client.destroy();
+});
+
 test("select menus map number reactions to values", async () => {
   const { client, bot } = await readyClient();
   const ch: any = client.channels.resolve(CHANNEL);
