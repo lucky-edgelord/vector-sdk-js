@@ -12,7 +12,7 @@ scripts) can post to a Vector channel instead. You swap the URL; nothing else ch
 ## 1. Install and run
 
 ```sh
-npm install vector-sdk
+npm install vector-sdk-js
 
 export VECTOR_NSEC=nsec1...                       # your bot's secret key
 export WEBHOOKS_ADMIN_KEY="$(openssl rand -hex 24)"   # optional: enables creating hooks over HTTP
@@ -24,7 +24,7 @@ vector-webhooks serve --base-url https://hooks.example.com --port 8080
 * Data lives in `webhooks.db` (SQLite, `--db` to move it). Tokens are stored hashed.
 * Put it behind HTTPS (Caddy, nginx, a tunnel such as Cloudflare Tunnel). The token in the URL is the secret, so
   never expose plain HTTP on the internet.
-* Same thing as code: `serveWebhooks(client, { port, adminKey, baseUrl })` from `vector-sdk/webhooks`.
+* Same thing as code: `serveWebhooks(client, { port, adminKey, baseUrl })` from `vector-sdk-js/webhooks`.
 
 ## 2. Create a webhook
 
@@ -111,8 +111,8 @@ JSON in Discord's shape, `{"message": ..., "code": ...}`: `401` bad token, `404`
 ## Library use
 
 ```js
-const { Client } = require("vector-sdk");
-const { WebhookStore, serveWebhooks } = require("vector-sdk/webhooks");
+const { Client } = require("vector-sdk-js");
+const { WebhookStore, serveWebhooks } = require("vector-sdk-js/webhooks");
 
 const client = new Client({ webhookBaseUrl: "https://hooks.example.com" });
 client.webhookStore = new WebhookStore("webhooks.db");

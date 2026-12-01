@@ -1,0 +1,31 @@
+{
+  "name": "vector-sdk-js-darwin-arm64",
+  "version": "0.1.0",
+  "cpu": [
+    "arm64"
+  ],
+  "main": "vector_sdk_js.darwin-arm64.node",
+  "files": [
+    "vector_sdk_js.darwin-arm64.node"
+  ],
+  "description": "An unofficial, community-maintained, discord.js-style library for Vector messenger bots, powered by the official Rust vector_sdk",
+  "keywords": [
+    "vector",
+    "nostr",
+    "bot",
+    "discord.js",
+    "messenger",
+    "sdk"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lucky-edgelord/vector-sdk-js"
+  },
+  "os": [
+    "darwin"
+  ]
+}

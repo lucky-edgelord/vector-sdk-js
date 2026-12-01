@@ -340,7 +340,8 @@ export function renderComponents(input: RowInput[] | undefined): RenderedCompone
   const legend: string[] = [];
   const targets = new Map<string, ReactionTarget>();
   const used = new Set<string>();
-  for (const row of rows) for (const c of row.components) if (c.type === ComponentType.Button && c.emoji) used.add(c.emoji);
+  // Raw API JSON gives emoji as {name, id}; builders already hold a string.
+  for (const row of rows) for (const c of row.components) if (c.type === ComponentType.Button && c.emoji) used.add(emojiOf(c.emoji as EmojiResolvable)!);
   const letters = LETTER_EMOJI.filter((e) => !used.has(e));
   for (const row of rows) {
     for (const c of row.components) {
@@ -349,7 +350,7 @@ export function renderComponents(input: RowInput[] | undefined): RenderedCompone
           legend.push(`🔗 [${c.label ?? c.url}](<${c.url}>)`);
           continue;
         }
-        let emoji = c.emoji;
+        let emoji = c.emoji ? emojiOf(c.emoji as EmojiResolvable) : undefined;
         if (!emoji) {
           emoji = letters.shift() ?? "🔘";
           // no emoji of its own: a letter reaction needs its label beside it
@@ -363,7 +364,7 @@ export function renderComponents(input: RowInput[] | undefined): RenderedCompone
         if (!opts.length) continue;
         if (c.placeholder) legend.push(`**${c.placeholder}**`);
         opts.forEach((o, i) => {
-          const emoji = o.emoji || (i < NUMBER_EMOJI.length ? NUMBER_EMOJI[i] : LETTER_EMOJI[i - NUMBER_EMOJI.length]);
+          const emoji = (o.emoji ? emojiOf(o.emoji as EmojiResolvable) : undefined) || (i < NUMBER_EMOJI.length ? NUMBER_EMOJI[i] : LETTER_EMOJI[i - NUMBER_EMOJI.length]);
           let line = `${emoji} ${o.label}`;
           if (o.description) line += ` — *${o.description}*`;
           legend.push(c.disabled ? `~~${line}~~` : line);

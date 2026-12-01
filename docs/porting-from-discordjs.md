@@ -3,14 +3,14 @@
 Most bots run unchanged. Three steps:
 
 ```sh
-npm install vector-sdk
+npm install vector-sdk-js
 npx vector-port check ./your-bot          # find what needs attention (add --fix to repair SQL id columns)
 VECTOR_NSEC=nsec1… npx vector-run ./your-bot/index.js
 ```
 
-`vector-run` (or `node -r vector-sdk/register index.js`) makes `require("discord.js")`, `@discordjs/builders`,
+`vector-run` (or `node -r vector-sdk-js/register index.js`) makes `require("discord.js")`, `@discordjs/builders`,
 `@discordjs/rest`, `@discordjs/voice`, `discord-api-types` and `aoi.js` resolve to this library. To make it permanent,
-replace the dependency: `"discord.js": "npm:vector-sdk@^0.1"` in `package.json`, or change the imports to `vector-sdk`.
+replace the dependency: `"discord.js": "npm:vector-sdk@^0.1"` in `package.json`, or change the imports to `vector-sdk-js`.
 
 Log in with a Vector bot key instead of a token: `client.login(process.env.VECTOR_NSEC)`. A Discord token is rejected
 with a message saying so.

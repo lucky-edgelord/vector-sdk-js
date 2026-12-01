@@ -1,0 +1,31 @@
+{
+  "name": "vector-sdk-js-win32-x64-msvc",
+  "version": "0.1.0",
+  "cpu": [
+    "x64"
+  ],
+  "main": "vector_sdk_js.win32-x64-msvc.node",
+  "files": [
+    "vector_sdk_js.win32-x64-msvc.node"
+  ],
+  "description": "An unofficial, community-maintained, discord.js-style library for Vector messenger bots, powered by the official Rust vector_sdk",
+  "keywords": [
+    "vector",
+    "nostr",
+    "bot",
+    "discord.js",
+    "messenger",
+    "sdk"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/lucky-edgelord/vector-sdk-js"
+  },
+  "os": [
+    "win32"
+  ]
+}

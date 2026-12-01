@@ -1,5 +1,5 @@
 /**
- * `require("vector-sdk/register")` (or `node -r vector-sdk/register bot.js`, or `vector-run bot.js`) makes
+ * `require("vector-sdk-js/register")` (or `node -r vector-sdk-js/register bot.js`, or `vector-run bot.js`) makes
  * `require("discord.js")`, `@discordjs/builders`, `@discordjs/rest`, `discord-api-types/v10` and `@discordjs/voice`
  * resolve to vector-sdk, so an existing discord.js bot runs on Vector without editing its imports.
  */

@@ -1,5 +1,5 @@
 // An aoi.js-style bot on Vector.   VECTOR_NSEC=nsec1... node examples/aoijs/bot.js
-const { AoiClient } = require("vector-sdk/aoijs");
+const { AoiClient } = require("vector-sdk-js/aoijs");
 
 const client = new AoiClient({
   prefix: "!",

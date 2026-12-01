@@ -1,0 +1,115 @@
+name: native
+
+# Builds the napi-rs addon for every published platform on each push and pull request.
+# A `v*` tag also publishes vector-sdk-js and its per-platform packages to npm (needs the NPM_TOKEN secret).
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+
+  build:
+    name: build ${{ matrix.target }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Linux builds run natively in a container on a runner of the same CPU: Debian bullseye for glibc
+          # (so the addon loads on glibc 2.31 and newer) and Alpine for musl (n8n's Docker image is Alpine).
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, image: "node:22-bullseye" }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, image: "node:22-bullseye" }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, image: "node:22-alpine" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, image: "node:22-alpine" }
+          - { target: x86_64-apple-darwin, os: macos-latest }
+          - { target: aarch64-apple-darwin, os: macos-latest }
+          - { target: x86_64-pc-windows-msvc, os: windows-latest }
+    steps:
+      - run: git config --global core.longpaths true
+        if: runner.os == 'Windows'
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+
+      - name: build in ${{ matrix.image }}
+        if: matrix.image
+        run: |
+          docker run --rm -v "$PWD":/w -w /w -e CARGO_INCREMENTAL=0 ${{ matrix.image }} sh scripts/build-linux.sh
+          sudo chown -R "$(id -u)" native
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: ${{ !matrix.image }}
+        with: { targets: "${{ matrix.target }}" }
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ !matrix.image }}
+        with: { workspaces: native, key: "${{ matrix.target }}" }
+      - name: build
+        if: ${{ !matrix.image }}
+        shell: bash
+        run: >
+          npx napi build --platform --release --manifest-path native/Cargo.toml --output-dir native --no-js
+          --target ${{ matrix.target }}
+
+      - name: smoke test
+        # Load the addon on hosts that can run it.
+        if: ${{ matrix.target != 'x86_64-apple-darwin' }}
+        shell: bash
+        run: |
+          f=$(ls native/*.node)
+          echo "built $f ($(du -h "$f" | cut -f1))"
+          if [ -n "${{ matrix.image }}" ]; then
+            docker run --rm -v "$PWD":/w -w /w ${{ matrix.image }} node -e "const n=require('./$f');console.log(n.sdkVersion(),n.features())"
+          else
+            node -e "const n=require('./$f');console.log(n.sdkVersion(),n.features())"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bindings-${{ matrix.target }}
+          path: native/*.node
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # npm provenance (and trusted publishing, once it's set up on npmjs.com)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
+      - run: npm install -g npm@latest
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with: { path: artifacts }
+      - name: move the addons into npm/<platform>/
+        run: npx napi artifacts --output-dir artifacts --npm-dir npm && ls -l npm/*/
+      - name: publish
+        # prepublishOnly publishes the platform packages first and adds them as optionalDependencies.
+        run: npm publish --access public --provenance
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"

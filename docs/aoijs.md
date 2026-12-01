@@ -1,12 +1,12 @@
 # aoi.js-style interface
 
-`vector-sdk/aoijs` (also `require("aoi.js")` under `vector-run`) gives vector-sdk the API of [aoi.js](https://github.com/aoijs/aoi.js): `AoiClient`,
+`vector-sdk-js/aoijs` (also `require("aoi.js")` under `vector-run`) gives vector-sdk the API of [aoi.js](https://github.com/aoijs/aoi.js): `AoiClient`,
 `client.command({...})`, `readyCommand`, `variables`, `loadCommands`, `addFunction` and friends. The `code` strings
 are **BDScript** (see [bdscript.md](bdscript.md)), the same engine as the rest of the SDK, so all of its functions
 work inside them. This is the interface, not a port of aoi.js's own function set.
 
 ```js
-const { AoiClient } = require("vector-sdk/aoijs");
+const { AoiClient } = require("vector-sdk-js/aoijs");
 
 const client = new AoiClient({
   prefix: "!",
