@@ -34,12 +34,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # glibc builds link against glibc 2.17 (napi-rs cross toolchain), so they load on old distros too.
-          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, flags: --use-napi-cross }
-          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, flags: --use-napi-cross }
-          # musl builds run inside Alpine (n8n's Docker image is Alpine).
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, alpine: true }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, alpine: true }
+          # Linux builds run natively in a container on a runner of the same CPU: Debian bullseye for glibc
+          # (so the addon loads on glibc 2.31 and newer) and Alpine for musl (n8n's Docker image is Alpine).
+          - { target: x86_64-unknown-linux-gnu, os: ubuntu-latest, image: "node:22-bullseye" }
+          - { target: aarch64-unknown-linux-gnu, os: ubuntu-24.04-arm, image: "node:22-bullseye" }
+          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest, image: "node:22-alpine" }
+          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm, image: "node:22-alpine" }
           - { target: x86_64-apple-darwin, os: macos-latest }
           - { target: aarch64-apple-darwin, os: macos-latest }
           - { target: x86_64-pc-windows-msvc, os: windows-latest }
@@ -51,31 +51,34 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
 
-      - name: build in Alpine
-        if: matrix.alpine
+      - name: build in ${{ matrix.image }}
+        if: matrix.image
         run: |
-          docker run --rm -v "$PWD":/w -w /w -e CARGO_INCREMENTAL=0 node:22-alpine sh -euc '
-            apk add --no-cache build-base cmake perl linux-headers curl git
+          docker run --rm -v "$PWD":/w -w /w -e CARGO_INCREMENTAL=0 ${{ matrix.image }} sh -euc '
+            if command -v apk >/dev/null; then
+              apk add --no-cache build-base cmake perl linux-headers curl git
+              export RUSTFLAGS="-C target-feature=-crt-static"   # a cdylib on musl links libc dynamically
+            else
+              apt-get update -qq && apt-get install -y -qq cmake >/dev/null
+            fi
             curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
             . "$HOME/.cargo/env"
-            # A cdylib on musl must link libc dynamically.
-            RUSTFLAGS="-C target-feature=-crt-static" npx napi build --platform --release \
-              --manifest-path native/Cargo.toml --output-dir native --no-js --target ${{ matrix.target }}
+            npx napi build --platform --release --manifest-path native/Cargo.toml --output-dir native --no-js
           '
           sudo chown -R "$(id -u)" native
 
       - uses: dtolnay/rust-toolchain@stable
-        if: ${{ !matrix.alpine }}
+        if: ${{ !matrix.image }}
         with: { targets: "${{ matrix.target }}" }
       - uses: Swatinem/rust-cache@v2
-        if: ${{ !matrix.alpine }}
+        if: ${{ !matrix.image }}
         with: { workspaces: native, key: "${{ matrix.target }}" }
       - name: build
-        if: ${{ !matrix.alpine }}
+        if: ${{ !matrix.image }}
         shell: bash
         run: >
           npx napi build --platform --release --manifest-path native/Cargo.toml --output-dir native --no-js
-          --target ${{ matrix.target }} ${{ matrix.flags }}
+          --target ${{ matrix.target }}
 
       - name: smoke test
         # Load the addon on hosts that can run it.
@@ -84,8 +87,8 @@ jobs:
         run: |
           f=$(ls native/*.node)
           echo "built $f ($(du -h "$f" | cut -f1))"
-          if [ "${{ matrix.alpine }}" = "true" ]; then
-            docker run --rm -v "$PWD":/w -w /w node:22-alpine node -e "const n=require('./$f');console.log(n.sdkVersion(),n.features())"
+          if [ -n "${{ matrix.image }}" ]; then
+            docker run --rm -v "$PWD":/w -w /w ${{ matrix.image }} node -e "const n=require('./$f');console.log(n.sdkVersion(),n.features())"
           else
             node -e "const n=require('./$f');console.log(n.sdkVersion(),n.features())"
           fi
