@@ -26,10 +26,14 @@ const SECS = Number(process.env.PHASE_SECS || 60);
   console.log("JS: blossom enabled by default:", await client.enabledBlossomServers());
   let m = await botTest.send({ content: "JS live test: file on the default Blossom servers", files: ["live/hello.txt"] });
   console.log("JS: default upload ->", [...(m.attachments?.values?.() ?? [])].map((a) => a.url));
-  await client.setBlossomServers(["https://blossom.primal.net"]);
+  await client.setBlossomServers(["https://blossom.ditto.pub"]);
   console.log("JS: blossom now:", await client.enabledBlossomServers());
-  m = await botTest.send({ content: "JS live test: file on a chosen Blossom server (blossom.primal.net)", files: ["live/hello.txt"] });
-  console.log("JS: chosen upload ->", [...(m.attachments?.values?.() ?? [])].map((a) => a.url));
+  try {
+    m = await botTest.send({ content: "JS live test: file on a chosen Blossom server (blossom.ditto.pub)", files: ["live/hello.txt"] });
+    console.log("JS: chosen upload ->", [...(m.attachments?.values?.() ?? [])].map((a) => a.url));
+  } catch (e) {
+    console.log("JS: chosen upload FAILED:", e.message);
+  }
   console.log("JS: reset ->", await client.resetBlossomServers());
 
   // 2. Music: stereo at 128 kbit/s

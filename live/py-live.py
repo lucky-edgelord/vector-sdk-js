@@ -36,10 +36,13 @@ class Bot(vector.Client):
         print("PY: blossom enabled by default:", self.enabled_blossom_servers(), flush=True)
         m = await bot_test.send("Python live test: file on the default Blossom servers", file=vector.File("live/hello.txt"))
         print("PY: default upload ->", [a.url for a in m.attachments], flush=True)
-        self.set_blossom_servers(["https://blossom.primal.net"])
+        self.set_blossom_servers(["https://blossom.ditto.pub"])
         print("PY: blossom now:", self.enabled_blossom_servers(), flush=True)
-        m = await bot_test.send("Python live test: file on a chosen Blossom server (blossom.primal.net)", file=vector.File("live/hello.txt"))
-        print("PY: chosen upload ->", [a.url for a in m.attachments], flush=True)
+        try:
+            m = await bot_test.send("Python live test: file on a chosen Blossom server (blossom.ditto.pub)", file=vector.File("live/hello.txt"))
+            print("PY: chosen upload ->", [a.url for a in m.attachments], flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("PY: chosen upload FAILED:", e, flush=True)
         print("PY: reset ->", self.reset_blossom_servers(), flush=True)
 
         vc = await radio.connect()
