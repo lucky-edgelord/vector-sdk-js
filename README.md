@@ -220,6 +220,16 @@ setInterval(() => camera.push(renderRgba()), 1000 / 30);        // RGBA Buffer, 
 **screen**: sharper text at fewer frames a second, best for a desktop or code. The call adapts the size, frame rate and
 bitrate to each viewer's connection. A bot sends one video stream per call at a time.
 
+A MilkDrop-style **visualizer** for music (a clean-room engine, rendered headless on the CPU by
+[vector-milkdrop](https://github.com/lucky-edgelord/vector-milkdrop)): it shows as the bot's camera and follows
+whatever the connection plays, in time with what listeners hear.
+
+```js
+await connection.play("song.mp3", { visualizer: true });         // or { visualizer: { preset: "Vortex" } }
+const viz = connection.currentVisualizer;                         // or: await connection.startVisualizer({ preset: 3 })
+await viz.nextPreset();                                           // Neon Bloom, Purple Haze, Solar Flare, ... Sunrise
+```
+
 A virtual desktop for a bot on a server:
 
 ```sh
