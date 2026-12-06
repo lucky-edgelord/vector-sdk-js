@@ -1008,6 +1008,14 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
         #[cfg(feature = "voice")]
         "voice_say_and_wait" => j(json_of(&inner.voice(&a)?.say_and_wait(&bytes_to_pcm(&data.unwrap_or_default())).await)),
         #[cfg(feature = "voice")]
+        "voice_say_stereo" => j(json!(inner.voice(&a)?.say_stereo(&bytes_to_pcm(&data.unwrap_or_default())))),
+        #[cfg(feature = "voice")]
+        "voice_say_stereo_and_wait" => j(json_of(&inner.voice(&a)?.say_stereo_and_wait(&bytes_to_pcm(&data.unwrap_or_default())).await)),
+        #[cfg(feature = "voice")]
+        "voice_set_bitrate" => j(json!(inner.voice(&a)?.set_bitrate(a.u("kbps")? as u32))),
+        #[cfg(feature = "voice")]
+        "voice_bitrate" => j(json!(inner.voice(&a)?.bitrate())),
+        #[cfg(feature = "voice")]
         "voice_finished" => j(json_of(&inner.voice(&a)?.finished().await)),
         #[cfg(feature = "voice")]
         "voice_status" => {
@@ -1092,7 +1100,11 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
         #[cfg(feature = "voice")]
         "voice_level" => j(json!(vector_sdk::voice::level(&bytes_to_pcm(&data.unwrap_or_default())))),
         #[cfg(feature = "voice")]
-        "voice_decode" => bytes(pcm_to_bytes(&vector_sdk::voice::decode_with_ffmpeg(a.s("path")?).await.map_err(err)?)),
+        "voice_decode" => {
+            let path = a.s("path")?;
+            let pcm = if a.b("stereo", false) { vector_sdk::voice::decode_stereo_with_ffmpeg(path).await } else { vector_sdk::voice::decode_with_ffmpeg(path).await };
+            bytes(pcm_to_bytes(&pcm.map_err(err)?))
+        }
 
         m => return Err(invalid(format!("unknown method {m:?}"))),
     })

@@ -34,3 +34,26 @@ test("playVideo, shareScreen and startCamera reach the native layer", async () =
   assert.ok(bot.calls.some((x) => x.method === "video_stop"));
   await client.destroy();
 });
+
+test("files play in stereo at a music bitrate; raw PCM stays mono", async () => {
+  const { client, bot } = await readyClient();
+  bot.handlers["channel_join_voice"] = () => ({ call: 9, channel_id: CHANNEL });
+  bot.handlers["voice_set_bitrate"] = (a: any) => a.kbps;
+  const channel = client.guilds.cache.get(COMMUNITY)!.channels.cache.get(CHANNEL)!;
+  const connection = await VoiceConnection.join(channel as any);
+
+  await connection.play("song.mp3");
+  const names = bot.calls.map((c) => c.method);
+  assert.deepEqual(bot.calls.find((c) => c.method === "voice_decode")!.args, { path: "song.mp3", stereo: true });
+  assert.equal(bot.calls.find((c) => c.method === "voice_set_bitrate")!.args.kbps, 128);
+  assert.ok(names.indexOf("voice_set_bitrate") < names.indexOf("voice_say_stereo"));
+
+  await connection.play(Buffer.alloc(1920));
+  assert.ok(bot.calls.some((c) => c.method === "voice_say"));
+  assert.equal(bot.calls.filter((c) => c.method === "voice_set_bitrate").length, 1);
+
+  assert.equal(await connection.setBitrate(256), 256);
+  await connection.play("other.flac");
+  assert.equal(bot.calls.filter((c) => c.method === "voice_set_bitrate").length, 2, "a chosen bitrate is kept");
+  await client.destroy();
+});
