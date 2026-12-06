@@ -40,13 +40,13 @@ async fn main() -> vector_sdk::Result<()> {
     let call = bot.channel(&channel).join_voice().await?;
     println!("in the call; members: {}", bot.channel(&channel).voice_members().len());
 
-    for (label, source, secs) in [
-        ("sea shanty video with sound", VideoSource::file("video-live-test/shanty.mp4", false), 175),
-        ("test pattern with a tone", VideoSource::file("test.mp4", true), secs / 2),
-        ("Xvfb virtual screen :99", VideoSource::x11(":99"), secs),
+    for (label, source, secs, kind) in [
+        ("sea shanty video with sound, as a camera", VideoSource::file("video-live-test/shanty.mp4", false), 175, VideoKind::Camera),
+        ("test pattern with a tone, as a screen", VideoSource::file("test.mp4", true), secs / 2, VideoKind::Screen),
+        ("Xvfb virtual screen :99, as a screen", VideoSource::x11(":99"), secs, VideoKind::Screen),
     ] {
         println!("== sharing {label} for up to {secs}s");
-        let share = match call.share_video(source, VideoKind::Screen).await {
+        let share = match call.share_video(source, kind).await {
             Ok(s) => s,
             Err(e) => {
                 println!("FAILED to share {label}: {e}");
