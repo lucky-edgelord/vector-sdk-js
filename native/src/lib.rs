@@ -28,6 +28,7 @@ use vector_sdk::{
     VectorBot,
 };
 
+mod blossom;
 mod convert;
 use convert::{audit_json, bytes_to_pcm, err, event_json, hex, incoming_json, invalid, json_of, other, pcm_to_bytes};
 
@@ -1100,6 +1101,13 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
         #[cfg(feature = "voice")]
         "voice_level" => j(json!(vector_sdk::voice::level(&bytes_to_pcm(&data.unwrap_or_default())))),
         #[cfg(feature = "voice")]
+        // ---- Blossom (where uploaded files are stored) ----
+        "blossom_servers" => j(crate::blossom::list()),
+        "blossom_enabled" => j(json!(crate::blossom::enabled())),
+        "blossom_add" => j(json!(crate::blossom::add(&a.s("url")?).map_err(other)?)),
+        "blossom_remove" => j(json!(crate::blossom::remove(&a.s("url")?).map_err(other)?)),
+        "blossom_set" => j(json!(crate::blossom::set(&a.vs("urls"), a.b("keep_defaults", false)).map_err(other)?)),
+        "blossom_reset" => j(json!(crate::blossom::reset().map_err(other)?)),
         "voice_decode" => {
             let path = a.s("path")?;
             let pcm = if a.b("stereo", false) { vector_sdk::voice::decode_stereo_with_ffmpeg(path).await } else { vector_sdk::voice::decode_with_ffmpeg(path).await };
