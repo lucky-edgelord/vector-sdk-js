@@ -1,42 +1,55 @@
-name: video live test
+name: SDK live test
 on:
   push:
     branches: [video-live-test]
   workflow_dispatch:
+concurrency:
+  group: live-bot
+  cancel-in-progress: true
 jobs:
   live:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 75
+    env:
+      CARGO_TARGET_DIR: /tmp/target
+      PHASE_SECS: "60"
     steps:
       - uses: actions/checkout@v4
       - name: Tools
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg xvfb cmake pkg-config x11-apps
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg cmake pkg-config
       - uses: dtolnay/rust-toolchain@stable
-      - name: Vector at the tested commit, with the patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: SDKs from main
         run: |
-          git clone -q https://github.com/VectorPrivacy/vector /tmp/vector
-          cd /tmp/vector && git checkout -q fee79c09974cae1211bc9759e2d05153240e9b37
-          git apply "$GITHUB_WORKSPACE/video-live-test/headless-video.patch"
-          cp "$GITHUB_WORKSPACE/video-live-test/video_live_test.rs" crates/vector-sdk/examples/
-          printf '\n[[example]]\nname = "video_live_test"\nrequired-features = ["video"]\n' >> crates/vector-sdk/Cargo.toml
+          git clone -q --depth 1 https://github.com/lucky-edgelord/vector-sdk-js /tmp/js
+          git clone -q --depth 1 https://github.com/lucky-edgelord/vector-sdk-py /tmp/py
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: /tmp/vector/crates
-      - name: Build
-        run: cd /tmp/vector/crates && cargo build --release -p vector_sdk --features video --example video_live_test
-      - name: Unit tests (video)
-        run: cd /tmp/vector/crates && cargo test --release -p vector-media --features video -- --include-ignored
-      - name: Live in the voice channel
+          workspaces: "/tmp/js/native -> /tmp/target"
+      - name: Build vector-sdk-js
+        run: cd /tmp/js && npm ci --no-audit --no-fund && npm run build:native && npm run build
+      - name: Build vector-sdk-py
+        run: |
+          pip install -q maturin
+          cd /tmp/py && maturin build --release -o /tmp/wheels
+          pip install -q /tmp/wheels/*.whl
+      - name: Live, JavaScript
         env:
           VECTOR_NSEC: ${{ secrets.VECTOR_NSEC }}
-          VECTOR_INVITE: ${{ secrets.VECTOR_INVITE }}
-          VIDEO_CHANNEL: radio
-          VIDEO_SECS: "240"
+          SDK_DIR: /tmp/js
+          VECTOR_DATA_DIR: ${{ runner.temp }}/js-bot
         run: |
-          test -n "$VECTOR_NSEC" || { echo "VECTOR_NSEC secret is missing"; exit 1; }
-          ffmpeg -hide_banner -loglevel error -f lavfi -i "testsrc2=size=1280x720:rate=30" -f lavfi -i "sine=frequency=440:beep_factor=4:sample_rate=48000" -t 60 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test.mp4
-          Xvfb :99 -screen 0 1280x720x24 & sleep 2
-          (DISPLAY=:99 xclock -geometry 400x400+40+40 -update 1 &)
-          (DISPLAY=:99 xeyes -geometry 300x200+500+60 &)
-          (DISPLAY=:99 google-chrome --no-first-run --no-default-browser-check --window-position=0,300 --window-size=1280,420 https://vectorapp.io >/dev/null 2>&1 &)
-          VECTOR_DATA_DIR=$RUNNER_TEMP/bot /tmp/vector/crates/target/release/examples/video_live_test 2>&1 | grep -vE "SyncDMs|skipped: not connected"
+          set -o pipefail
+          node live/js-live.cjs 2>&1 | grep -vE "SyncDMs|skipped: not connected"
+      - name: Live, Python
+        env:
+          VECTOR_NSEC: ${{ secrets.VECTOR_NSEC }}
+          VECTOR_DATA_DIR: ${{ runner.temp }}/py-bot
+        run: |
+          set -o pipefail
+          python live/py-live.py 2>&1 | grep -vE "SyncDMs|skipped: not connected"
