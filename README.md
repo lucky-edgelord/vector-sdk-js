@@ -25,7 +25,7 @@ It also runs **BDScript 2** (Bot Designer for Discord) and **D.js-BDscript** bot
 
 ## Contents
 
-[Install](#install) · [Your bot's key](#your-bots-key) · [Coming from discord.js](#coming-from-discordjs) · [Porting an existing bot](#porting-an-existing-discordjs-bot) · [Slash commands](#slash-commands) · [Embeds](#embeds) · [Buttons, selects, modals](#buttons-selects-modals) · [Custom emoji](#custom-emoji) · [Voice](#voice) · [Mini Apps](#mini-apps-webxdc) · [BDScript](#bdscript-bot-designer-for-discord) · [aoi.js-style interface](#aoijs-style-interface) · [Webhooks](#discord-compatible-webhooks) · [Reply ordering](#reply-ordering) · [Known issues](#known-issues-and-workarounds) · [Development](#development)
+[Install](#install) · [Your bot's key](#your-bots-key) · [Coming from discord.js](#coming-from-discordjs) · [Porting an existing bot](#porting-an-existing-discordjs-bot) · [Slash commands](#slash-commands) · [Embeds](#embeds) · [Buttons, selects, modals](#buttons-selects-modals) · [Custom emoji](#custom-emoji) · [Voice](#voice) · [Blossom servers](#where-files-are-stored-blossom) · [Mini Apps](#mini-apps-webxdc) · [BDScript](#bdscript-bot-designer-for-discord) · [aoi.js-style interface](#aoijs-style-interface) · [Webhooks](#discord-compatible-webhooks) · [Reply ordering](#reply-ordering) · [Known issues](#known-issues-and-workarounds) · [Development](#development)
 
 ---
 
@@ -226,6 +226,25 @@ A virtual desktop for a bot on a server:
 Xvfb :99 -screen 0 1280x720x24 &
 DISPLAY=:99 your-app &             # a browser, a game, any window
 ```
+
+## Where files are stored (Blossom)
+
+Files the bot sends are encrypted and uploaded to [Blossom](https://github.com/hzrd149/blossom) servers. By default
+that's Vector's own list; choose yours instead:
+
+```js
+const client = new Client({ blossomServers: ["https://files.example.com"] });   // only these, in this order
+
+await client.addBlossomServer("https://backup.example.com");      // tried before the defaults
+await client.setBlossomServers(["https://files.example.com"], { keepDefaults: true }); // Vector's as fallbacks
+await client.removeBlossomServer("https://blossom.primal.net");   // a default can be switched off too
+console.log(await client.enabledBlossomServers());               // what uploads will try, in order
+await client.resetBlossomServers();                               // back to Vector's defaults
+```
+
+There's no access token: Blossom servers authenticate each upload with a signature from the bot's own key. For a
+private server, allow the bot's npub there. The list is saved per account and published like the desktop app's
+Media Servers setting.
 
 ## Mini Apps (WebXDC)
 

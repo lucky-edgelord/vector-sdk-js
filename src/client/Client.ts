@@ -35,6 +35,11 @@ export interface ClientOptions {
   webhookBaseUrl?: string;
   /** SQLite file for webhooks (default `$WEBHOOKS_DB` or `<dataDir>/webhooks.db`). */
   webhookDb?: string;
+  /**
+   * Blossom servers to upload files to, tried in this order (e.g. `["https://files.example.com"]`). Vector's default
+   * servers are switched off; call `client.setBlossomServers(urls, { keepDefaults: true })` to keep them as fallbacks.
+   */
+  blossomServers?: string[];
   /** Log in from a BIP-39 mnemonic instead of an nsec. */
   mnemonic?: string;
   /** Encrypt the local key store with this password. */
@@ -339,6 +344,33 @@ export class Client extends EventEmitter {
   }
 
   /** @internal */
+  // ---- Blossom: where uploaded files are stored ----
+
+  /** Every Blossom server, Vector's defaults first, and whether each is on. */
+  async blossomServers(): Promise<{ url: string; is_default: boolean; is_custom: boolean; enabled: boolean }[]> {
+    return value(this._native(), "blossom_servers");
+  }
+  /** The servers uploads try, in order: yours first, then Vector's defaults that are on. */
+  async enabledBlossomServers(): Promise<string[]> {
+    return value(this._native(), "blossom_enabled");
+  }
+  /** Upload to `url` too, tried before the defaults (`https://` is assumed). Resolves to the URL used. */
+  async addBlossomServer(url: string): Promise<string> {
+    return value(this._native(), "blossom_add", { url });
+  }
+  /** Stop uploading to `url`; a default server is switched off. False if it wasn't in use. */
+  async removeBlossomServer(url: string): Promise<boolean> {
+    return value(this._native(), "blossom_remove", { url });
+  }
+  /** Upload only to `urls`, in this order; `keepDefaults` keeps Vector's servers as fallbacks. Resolves to the servers in use. */
+  async setBlossomServers(urls: string[], options: { keepDefaults?: boolean } = {}): Promise<string[]> {
+    return value(this._native(), "blossom_set", { urls, keep_defaults: options.keepDefaults ?? false });
+  }
+  /** Back to Vector's default servers only. */
+  async resetBlossomServers(): Promise<string[]> {
+    return value(this._native(), "blossom_reset");
+  }
+
   _native(): NativeBot {
     if (!this.bot) throw new NotInitialized("the client isn't logged in yet: call client.login(nsec) first");
     return this.bot;
@@ -397,6 +429,7 @@ export class Client extends EventEmitter {
       tor: o.tor, tor_bridges: o.torBridges, i2p: o.i2p,
     })));
     this.user = this._state.setClientUser(this.bot.npub);
+    if (o.blossomServers?.length) await this.setBlossomServers(o.blossomServers);
     this.loadSavedCommands();
     this.application.commands._flush();
     this.miniApps._flush();
