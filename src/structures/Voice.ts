@@ -93,6 +93,50 @@ export class Camera extends VideoStream {
   }
 }
 
+export interface VisualizerOptions {
+  /** Picture size; even numbers. Default 640x360. */
+  width?: number;
+  height?: number;
+  /** A preset name (e.g. "Vortex") or number. Default "Neon Bloom". */
+  preset?: string | number;
+  /** Share it as a screen instead of a camera. */
+  screen?: boolean;
+}
+
+/**
+ * A MilkDrop-style visualizer shown as the bot's camera. It draws whatever the connection plays,
+ * in time with what listeners hear. Presets: `Visualizer.presets()`.
+ */
+export class Visualizer {
+  /** @internal */
+  constructor(private readonly connection: VoiceConnection, private readonly handle: number, private name: string) {}
+  private v(method: string, args: Record<string, unknown> = {}) {
+    return call(this.connection.channel.client._native(), method, { handle: this.handle, ...args });
+  }
+  /** Every preset's name, in order. */
+  static async presets(client: Client): Promise<string[]> {
+    return (await call(client._native(), "visualizer_presets", {})).value;
+  }
+  /** The preset showing (or morphing in). */
+  get preset(): string {
+    return this.name;
+  }
+  /** Morph to a preset, by name or number. */
+  async setPreset(preset: string | number): Promise<string> {
+    return (this.name = (await this.v("visualizer_preset", { set: String(preset) })).value);
+  }
+  async nextPreset(): Promise<string> {
+    return (this.name = (await this.v("visualizer_preset", { step: "next" })).value);
+  }
+  async previousPreset(): Promise<string> {
+    return (this.name = (await this.v("visualizer_preset", { step: "previous" })).value);
+  }
+  async stop(): Promise<void> {
+    await this.v("visualizer_stop").catch(() => undefined);
+    this.connection._visualizerStopped(this);
+  }
+}
+
 /** One speaker's audio frames. */
 export interface Speech {
   userId: string;
@@ -125,9 +169,13 @@ export class VoiceConnection extends EventEmitter {
     if (r.stereo && !this.bitrateSet) await this.setBitrate(MUSIC_BITRATE);
   }
 
-  /** Queue audio. Resolves when it's queued; `await connection.finished()` to wait for playback. */
-  async play(resource: AudioResource | Buffer | string): Promise<void> {
+  /**
+   * Queue audio. Resolves when it's queued; `await connection.finished()` to wait for playback.
+   * `{ visualizer: true }` (or visualizer options) shows a MilkDrop-style visualizer while it plays.
+   */
+  async play(resource: AudioResource | Buffer | string, options: { visualizer?: boolean | VisualizerOptions } = {}): Promise<void> {
     const r = resource instanceof AudioResource ? resource : createAudioResource(resource);
+    if (options.visualizer && !this.visualizer) await this.startVisualizer(options.visualizer === true ? {} : options.visualizer);
     const pcm = await r._pcm(this.client);
     await this.forMusic(r);
     await this.v(r.stereo ? "voice_say_stereo" : "voice_say", {}, pcm);
@@ -188,6 +236,24 @@ export class VoiceConnection extends EventEmitter {
   async startCamera(width: number, height: number, options: { screen?: boolean } = {}): Promise<Camera> {
     const r = await this.v("voice_start_camera", { width, height, screen: options.screen ?? false });
     return new Camera(this, r.value.video, width, height);
+  }
+
+  private visualizer: Visualizer | null = null;
+  /**
+   * Show a MilkDrop-style visualizer as the bot's camera. From then on, whatever the connection plays
+   * (`play`, `sayStereo`, ...) drives it, in time with what listeners hear.
+   */
+  async startVisualizer(options: VisualizerOptions = {}): Promise<Visualizer> {
+    const r = await this.v("voice_start_visualizer", { width: options.width, height: options.height, preset: options.preset === undefined ? undefined : String(options.preset), screen: options.screen });
+    return (this.visualizer = new Visualizer(this, this.handle, r.value.preset));
+  }
+  /** The running visualizer, if any. */
+  get currentVisualizer(): Visualizer | null {
+    return this.visualizer;
+  }
+  /** @internal */
+  _visualizerStopped(v: Visualizer): void {
+    if (this.visualizer === v) this.visualizer = null;
   }
 
   /** Hear the call: yields each speaker's PCM as it arrives. */

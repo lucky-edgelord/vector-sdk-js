@@ -285,6 +285,9 @@ struct Inner {
     shutdown: tokio::sync::Notify,
     handles: std::sync::Mutex<HashMap<u64, Handle>>,
     next_handle: AtomicU64,
+    /// A voice call's visualizer, by the call's handle: it is fed what the call says.
+    #[cfg(feature = "video")]
+    visualizers: std::sync::Mutex<HashMap<u64, vector_milkdrop::sdk::Live>>,
 }
 
 impl Inner {
@@ -328,6 +331,17 @@ impl Inner {
         match self.handles.lock().unwrap().get(&id) {
             Some(Handle::Video(v)) => Ok(v.clone()),
             _ => Err(other(format!("no video #{id}"))),
+        }
+    }
+
+    /// Show what was just queued on call `a.handle` in its visualizer, if it has one.
+    #[allow(unused_variables)]
+    fn visualize(&self, a: &Args, pcm: &[i16], channels: u16) {
+        #[cfg(feature = "video")]
+        if let Ok(id) = a.u("handle") {
+            if let Some(live) = self.visualizers.lock().unwrap().get(&id) {
+                live.audio(pcm, channels);
+            }
         }
     }
 
@@ -442,6 +456,8 @@ impl NativeBot {
                 shutdown: tokio::sync::Notify::new(),
                 handles: std::sync::Mutex::new(HashMap::new()),
                 next_handle: AtomicU64::new(1),
+                #[cfg(feature = "video")]
+                visualizers: Default::default(),
             }),
         })
     }
@@ -1005,13 +1021,29 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
             None => unit(),
         },
         #[cfg(feature = "voice")]
-        "voice_say" => j(json!(inner.voice(&a)?.say(&bytes_to_pcm(&data.unwrap_or_default())))),
+        "voice_say" => {
+            let (v, pcm) = (inner.voice(&a)?, bytes_to_pcm(&data.unwrap_or_default()));
+            inner.visualize(&a, &pcm, 1);
+            j(json!(v.say(&pcm)))
+        }
         #[cfg(feature = "voice")]
-        "voice_say_and_wait" => j(json_of(&inner.voice(&a)?.say_and_wait(&bytes_to_pcm(&data.unwrap_or_default())).await)),
+        "voice_say_and_wait" => {
+            let (v, pcm) = (inner.voice(&a)?, bytes_to_pcm(&data.unwrap_or_default()));
+            inner.visualize(&a, &pcm, 1);
+            j(json_of(&v.say_and_wait(&pcm).await))
+        }
         #[cfg(feature = "voice")]
-        "voice_say_stereo" => j(json!(inner.voice(&a)?.say_stereo(&bytes_to_pcm(&data.unwrap_or_default())))),
+        "voice_say_stereo" => {
+            let (v, pcm) = (inner.voice(&a)?, bytes_to_pcm(&data.unwrap_or_default()));
+            inner.visualize(&a, &pcm, 2);
+            j(json!(v.say_stereo(&pcm)))
+        }
         #[cfg(feature = "voice")]
-        "voice_say_stereo_and_wait" => j(json_of(&inner.voice(&a)?.say_stereo_and_wait(&bytes_to_pcm(&data.unwrap_or_default())).await)),
+        "voice_say_stereo_and_wait" => {
+            let (v, pcm) = (inner.voice(&a)?, bytes_to_pcm(&data.unwrap_or_default()));
+            inner.visualize(&a, &pcm, 2);
+            j(json_of(&v.say_stereo_and_wait(&pcm).await))
+        }
         #[cfg(feature = "voice")]
         "voice_set_bitrate" => j(json!(inner.voice(&a)?.set_bitrate(a.u("kbps")? as u32))),
         #[cfg(feature = "voice")]
@@ -1026,8 +1058,53 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
         #[cfg(feature = "voice")]
         "voice_hush" => {
             inner.voice(&a)?.hush();
+            #[cfg(feature = "video")]
+            if let Some(live) = inner.visualizers.lock().unwrap().get(&a.u("handle")?) {
+                live.hush();
+            }
             unit()
         }
+        #[cfg(feature = "video")]
+        "voice_start_visualizer" => {
+            let id = a.u("handle")?;
+            let v = inner.voice(&a)?;
+            let (w, h) = (a.ou("width").unwrap_or(640) as u32, a.ou("height").unwrap_or(360) as u32);
+            let kind = if a.b("screen", false) { vector_sdk::voice::VideoKind::Screen } else { vector_sdk::voice::VideoKind::Camera };
+            inner.visualizers.lock().unwrap().remove(&id);
+            let live = vector_milkdrop::sdk::Live::start_as(v, w, h, kind).await.map_err(err)?;
+            if let Some(p) = a.os("preset") {
+                if !live.set_preset_by_name(&p) {
+                    live.set_preset(p.parse().map_err(|_| invalid(format!("no preset {p:?}")))?);
+                }
+            }
+            let name = live.preset_name();
+            inner.visualizers.lock().unwrap().insert(id, live);
+            j(json!({"preset": name}))
+        }
+        #[cfg(feature = "video")]
+        "visualizer_preset" => {
+            let id = a.u("handle")?;
+            let map = inner.visualizers.lock().unwrap();
+            let live = map.get(&id).ok_or_else(|| other("this call has no visualizer: startVisualizer() first"))?;
+            match (a.os("set"), a.os("step")) {
+                (Some(p), _) => {
+                    if !live.set_preset_by_name(&p) {
+                        live.set_preset(p.parse().map_err(|_| invalid(format!("no preset {p:?}")))?);
+                    }
+                }
+                (None, Some(step)) if step == "next" => live.next_preset(),
+                (None, Some(_)) => live.prev_preset(),
+                _ => {}
+            }
+            j(json!(live.preset_name()))
+        }
+        #[cfg(feature = "video")]
+        "visualizer_stop" => {
+            inner.visualizers.lock().unwrap().remove(&a.u("handle")?);
+            unit()
+        }
+        #[cfg(feature = "video")]
+        "visualizer_presets" => j(json!(vector_milkdrop::Visualizer::preset_names())),
         #[cfg(feature = "voice")]
         "voice_set_muted" => {
             inner.voice(&a)?.set_muted(a.b("on", true)).map_err(err)?;
@@ -1041,6 +1118,8 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
         #[cfg(feature = "voice")]
         "voice_leave" => {
             let id = a.u("handle")?;
+            #[cfg(feature = "video")]
+            inner.visualizers.lock().unwrap().remove(&id);
             let v = inner.voice(&a)?;
             v.hush();
             if !v.ended() {

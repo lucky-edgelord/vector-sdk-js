@@ -57,3 +57,28 @@ test("files play in stereo at a music bitrate; raw PCM stays mono", async () => 
   assert.equal(bot.calls.filter((c) => c.method === "voice_set_bitrate").length, 2, "a chosen bitrate is kept");
   await client.destroy();
 });
+
+test("the visualizer starts with play() and follows its presets", async () => {
+  const { client, bot } = await readyClient();
+  bot.handlers["channel_join_voice"] = () => ({ call: 11, channel_id: CHANNEL });
+  bot.handlers["voice_start_visualizer"] = (a: any) => ({ preset: a.preset ?? "Neon Bloom" });
+  bot.handlers["visualizer_preset"] = (a: any) => (a.set ? a.set : a.step === "next" ? "Purple Haze" : "Sunrise");
+  bot.handlers["voice_set_bitrate"] = (a: any) => a.kbps;
+  const channel = client.guilds.cache.get(COMMUNITY)!.channels.cache.get(CHANNEL)!;
+  const connection = await VoiceConnection.join(channel as any);
+  await connection.play("song.mp3", { visualizer: { preset: "Vortex" } });
+  const start = bot.calls.find((c) => c.method === "voice_start_visualizer")!;
+  assert.deepEqual([start.args.handle, start.args.preset], [11, "Vortex"]);
+  const names = bot.calls.map((c) => c.method);
+  assert.ok(names.indexOf("voice_start_visualizer") < names.indexOf("voice_say_stereo"), "the picture is up before the audio goes out");
+  const viz = connection.currentVisualizer!;
+  assert.equal(viz.preset, "Vortex");
+  assert.equal(await viz.nextPreset(), "Purple Haze");
+  assert.equal(await viz.setPreset("Heartbeat"), "Heartbeat");
+  await connection.play("next.mp3", { visualizer: true });
+  assert.equal(bot.calls.filter((c) => c.method === "voice_start_visualizer").length, 1, "one visualizer per call");
+  bot.handlers["visualizer_stop"] = () => null;
+  await viz.stop();
+  assert.equal(connection.currentVisualizer, null, "a stopped visualizer is forgotten");
+  await client.destroy();
+});
