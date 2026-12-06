@@ -183,12 +183,16 @@ await channel.send("hello :wave:");
 const { createAudioResource } = require("vector-sdk-js");
 
 const connection = await voiceChannel.join();
-await connection.playAndWait(createAudioResource("song.mp3"));   // needs ffmpeg on PATH; PCM Buffers work too
+await connection.playAndWait(createAudioResource("song.mp3"));   // stereo at 128 kbit/s; needs ffmpeg on PATH
 for await (const speech of connection.listen()) {                // bots can hear: per-speaker 48 kHz PCM
   console.log(speech.userId, speech.pcm.length);
 }
 await connection.disconnect();
 ```
+
+Files play in **stereo**, and the first one raises the call to **128 kbit/s** (a call starts at 64, which suits
+speech). Choose your own with `await connection.setBitrate(192)` (8 to 320). Raw PCM Buffers are mono; pass
+`createAudioResource(buf, { stereo: true })` or `connection.sayStereo(buf)` for interleaved left/right.
 
 ### Video: a camera or a shared screen
 

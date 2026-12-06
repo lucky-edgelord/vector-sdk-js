@@ -1,6 +1,7 @@
 /**
- * Voice calls. Audio is 48 kHz mono signed 16-bit PCM (little-endian Buffers; one 20 ms frame = 960 samples = 1920
- * bytes). The shape follows `@discordjs/voice`: `createAudioResource()` + `connection.play()`, plus Vector extras:
+ * Voice calls. Audio is 48 kHz signed 16-bit PCM (little-endian Buffers; one 20 ms mono frame = 960 samples = 1920
+ * bytes, stereo interleaves left and right and is twice that). What the bot hears is mono per speaker; what it plays
+ * from a file is stereo at 128 kbit/s unless you say otherwise. The shape follows `@discordjs/voice`: `createAudioResource()` + `connection.play()`, plus Vector extras:
  * bots can *hear* (`for await (const speech of connection.listen())`).
  *
  * Video goes out as the bot's camera (smooth motion) or a shared screen (sharp text):
@@ -15,28 +16,39 @@ import type { Client } from "../client/Client";
 export const SAMPLE_RATE = 48_000;
 export const FRAME_SAMPLES = 960;
 export const FRAME_BYTES = FRAME_SAMPLES * 2;
+export const STEREO_FRAME_BYTES = FRAME_BYTES * 2;
+/** Opus bitrates a call accepts, in kbit/s. A call starts at 64 (fine for speech); music wants 128 or more. */
+export const MIN_BITRATE = 8;
+export const MAX_BITRATE = 320;
+/** What `play()` sets when nothing else has: enough for music. */
+export const MUSIC_BITRATE = 128;
 
 export enum VoiceConnectionStatus { Signalling = "signalling", Connecting = "connecting", Ready = "ready", Disconnected = "disconnected", Destroyed = "destroyed" }
 export enum AudioPlayerStatus { Idle = "idle", Buffering = "buffering", Playing = "playing", Paused = "paused", AutoPaused = "autopaused" }
 
-/** Something to play: raw PCM, or a file path decoded with ffmpeg (needs `ffmpeg` on PATH). */
+/**
+ * Something to play: raw PCM, or a file path decoded with ffmpeg (needs `ffmpeg` on PATH). Files decode in stereo;
+ * raw PCM is mono unless `{ stereo: true }` (interleaved left/right).
+ */
 export class AudioResource {
   private pcm: Buffer | null;
-  constructor(public readonly input: Buffer | string, public readonly metadata: unknown = null) {
+  public readonly stereo: boolean;
+  constructor(public readonly input: Buffer | string, public readonly metadata: unknown = null, stereo?: boolean) {
     this.pcm = Buffer.isBuffer(input) ? input : null;
+    this.stereo = stereo ?? !Buffer.isBuffer(input);
   }
   /** @internal */
   async _pcm(client: Client): Promise<Buffer> {
-    if (!this.pcm) this.pcm = (await call(client._native(), "voice_decode", { path: String(this.input) })).bytes ?? Buffer.alloc(0);
+    if (!this.pcm) this.pcm = (await call(client._native(), "voice_decode", { path: String(this.input), stereo: this.stereo })).bytes ?? Buffer.alloc(0);
     return this.pcm;
   }
   get playbackDuration(): number {
-    return this.pcm ? Math.round((this.pcm.length / 2 / SAMPLE_RATE) * 1000) : 0;
+    return this.pcm ? Math.round((this.pcm.length / (this.stereo ? 4 : 2) / SAMPLE_RATE) * 1000) : 0;
   }
 }
 
-export function createAudioResource(input: Buffer | string, options: { metadata?: unknown } = {}): AudioResource {
-  return new AudioResource(input, options.metadata ?? null);
+export function createAudioResource(input: Buffer | string, options: { metadata?: unknown; stereo?: boolean } = {}): AudioResource {
+  return new AudioResource(input, options.metadata ?? null, options.stereo);
 }
 
 export interface VideoOptions {
@@ -107,18 +119,40 @@ export class VoiceConnection extends EventEmitter {
     return { channelId: this.channel.id, guildId: this.channel.guild.id, selfDeaf: false, selfMute: false };
   }
 
+  private bitrateSet = false;
+  /** Before the first stereo playback, raise the bitrate to suit music, unless `setBitrate` chose one. */
+  private async forMusic(r: AudioResource): Promise<void> {
+    if (r.stereo && !this.bitrateSet) await this.setBitrate(MUSIC_BITRATE);
+  }
+
   /** Queue audio. Resolves when it's queued; `await connection.finished()` to wait for playback. */
   async play(resource: AudioResource | Buffer | string): Promise<void> {
     const r = resource instanceof AudioResource ? resource : createAudioResource(resource);
     const pcm = await r._pcm(this.client);
-    await this.v("voice_say", {}, pcm);
+    await this.forMusic(r);
+    await this.v(r.stereo ? "voice_say_stereo" : "voice_say", {}, pcm);
     this.emit(AudioPlayerStatus.Playing, r);
   }
   /** Play and wait until it has been heard. */
   async playAndWait(resource: AudioResource | Buffer | string): Promise<void> {
     const r = resource instanceof AudioResource ? resource : createAudioResource(resource);
-    await this.v("voice_say_and_wait", {}, await r._pcm(this.client));
+    const pcm = await r._pcm(this.client);
+    await this.forMusic(r);
+    await this.v(r.stereo ? "voice_say_stereo_and_wait" : "voice_say_and_wait", {}, pcm);
     this.emit(AudioPlayerStatus.Idle, r);
+  }
+  /** Queue raw stereo PCM (interleaved left/right). */
+  async sayStereo(pcm: Buffer): Promise<void> {
+    await this.v("voice_say_stereo", {}, pcm);
+  }
+  /** Set the Opus bitrate in kbit/s (8 to 320). Resolves to the rate set. */
+  async setBitrate(kbps: number): Promise<number> {
+    this.bitrateSet = true;
+    return (await this.v("voice_set_bitrate", { kbps: Math.round(kbps) })).value;
+  }
+  /** The Opus bitrate in kbit/s. */
+  async bitrate(): Promise<number> {
+    return (await this.v("voice_bitrate")).value;
   }
   /** Wait for the queue to drain. */
   async finished(): Promise<void> {

@@ -1,6 +1,6 @@
 {
   "name": "vector-sdk-js",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An unofficial, community-maintained, discord.js-style library for Vector messenger bots, powered by the official Rust vector_sdk",
   "license": "MIT",
   "type": "commonjs",
