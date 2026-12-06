@@ -14,7 +14,7 @@ class Bot(vector.Client):
     async def on_ready(self):
         try:
             await self.run_test()
-        except Exception as e:  # noqa: BLE001
+        except BaseException as e:  # noqa: BLE001 - a Rust panic arrives as a BaseException
             print("PY FAILED:", repr(e), flush=True)
             self.failed = True
         await self.close()
