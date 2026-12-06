@@ -45,6 +45,9 @@ pub fn features() -> Vec<&'static str> {
     if cfg!(feature = "voice") {
         f.push("voice");
     }
+    if cfg!(feature = "video") {
+        f.push("video");
+    }
     if cfg!(feature = "xdc") {
         f.push("xdc");
     }
@@ -227,6 +230,33 @@ enum Handle {
     Voice(Arc<vector_sdk::VoiceCall>),
     #[cfg(feature = "xdc")]
     Xdc(Arc<XdcHandle>),
+    #[cfg(feature = "video")]
+    Video(Arc<VideoHandle>),
+}
+
+/// A camera or screen being sent; `frames` when the program draws the pictures itself.
+#[cfg(feature = "video")]
+struct VideoHandle {
+    share: std::sync::Mutex<Option<vector_sdk::voice::VideoShare>>,
+    frames: Option<vector_sdk::voice::VideoFrames>,
+}
+
+/// A source as one string: ":99" a display, "scheme://…" a stream, else a file (looped if asked).
+#[cfg(feature = "video")]
+fn video_source(a: &Args) -> Result<vector_sdk::voice::VideoSource> {
+    use vector_sdk::voice::VideoSource;
+    let spec = a.s("source")?;
+    let file = !spec.starts_with(':') && !spec.contains("://");
+    let mut src = if file && a.b("loop", false) { VideoSource::file(spec, true) } else { VideoSource::parse(&spec) };
+    if let Some(on) = a.ob("audio") {
+        src = src.with_audio(on);
+    }
+    Ok(src)
+}
+
+#[cfg(feature = "video")]
+fn video_kind(a: &Args) -> vector_sdk::voice::VideoKind {
+    if a.b("screen", false) { vector_sdk::voice::VideoKind::Screen } else { vector_sdk::voice::VideoKind::Camera }
 }
 
 #[cfg(feature = "xdc")]
@@ -288,6 +318,15 @@ impl Inner {
         match self.handles.lock().unwrap().get(&id) {
             Some(Handle::Voice(v)) => Ok(v.clone()),
             _ => Err(other(format!("no voice call #{id}"))),
+        }
+    }
+
+    #[cfg(feature = "video")]
+    fn video(&self, a: &Args) -> Result<Arc<VideoHandle>> {
+        let id = a.u("handle")?;
+        match self.handles.lock().unwrap().get(&id) {
+            Some(Handle::Video(v)) => Ok(v.clone()),
+            _ => Err(other(format!("no video #{id}"))),
         }
     }
 
@@ -997,6 +1036,48 @@ async fn dispatch(inner: Arc<Inner>, method: &str, a: Args, data: Option<Vec<u8>
             v.hush();
             if !v.ended() {
                 vector_sdk::vector_core::calls::voice::leave_channel(v.channel_id()).await;
+            }
+            inner.handles.lock().unwrap().remove(&id);
+            unit()
+        }
+        #[cfg(feature = "video")]
+        "voice_play_video" => {
+            let share = inner.voice(&a)?.share_as(video_source(&a)?, video_kind(&a)).await.map_err(err)?;
+            let id = inner.add_handle(Handle::Video(Arc::new(VideoHandle { share: std::sync::Mutex::new(Some(share)), frames: None })));
+            j(json!({"video": id}))
+        }
+        #[cfg(feature = "video")]
+        "voice_start_camera" => {
+            let (w, h) = (a.u("width")? as u32, a.u("height")? as u32);
+            let (share, frames) = inner.voice(&a)?.share_frames_as(w, h, video_kind(&a)).await.map_err(err)?;
+            let id = inner.add_handle(Handle::Video(Arc::new(VideoHandle { share: std::sync::Mutex::new(Some(share)), frames: Some(frames) })));
+            j(json!({"video": id}))
+        }
+        #[cfg(feature = "video")]
+        "video_push" => {
+            let v = inner.video(&a)?;
+            let f = v.frames.as_ref().ok_or_else(|| other("this video plays a source; only a camera started with startCamera takes frames"))?;
+            let data = data.unwrap_or_default();
+            let ok = match a.os("format").as_deref() {
+                Some("i420") => f.push_i420(&data),
+                _ => f.push_rgba(&data),
+            };
+            j(json!(ok))
+        }
+        #[cfg(feature = "video")]
+        "video_status" => {
+            let v = inner.video(&a)?;
+            let share = v.share.lock().unwrap();
+            j(match share.as_ref() {
+                Some(s) => json!({"ended": s.ended(), "frames_sent": s.frames_sent()}),
+                None => json!({"ended": true, "frames_sent": 0}),
+            })
+        }
+        #[cfg(feature = "video")]
+        "video_stop" => {
+            let id = a.u("handle")?;
+            if let Ok(v) = inner.video(&a) {
+                v.share.lock().unwrap().take();
             }
             inner.handles.lock().unwrap().remove(&id);
             unit()

@@ -2,6 +2,10 @@
  * Voice calls. Audio is 48 kHz mono signed 16-bit PCM (little-endian Buffers; one 20 ms frame = 960 samples = 1920
  * bytes). The shape follows `@discordjs/voice`: `createAudioResource()` + `connection.play()`, plus Vector extras:
  * bots can *hear* (`for await (const speech of connection.listen())`).
+ *
+ * Video goes out as the bot's camera (smooth motion) or a shared screen (sharp text):
+ * `connection.playVideo("movie.mp4")`, `connection.shareScreen(":99")`, or draw it yourself with
+ * `connection.startCamera(640, 360)` and `camera.push(rgba)`. Needs `ffmpeg` on PATH for sources.
  */
 import { EventEmitter } from "node:events";
 import { call, value } from "../native";
@@ -33,6 +37,48 @@ export class AudioResource {
 
 export function createAudioResource(input: Buffer | string, options: { metadata?: unknown } = {}): AudioResource {
   return new AudioResource(input, options.metadata ?? null);
+}
+
+export interface VideoOptions {
+  /** Start a file over when it ends. Default false. */
+  loop?: boolean;
+  /** Play the source's sound as the bot's voice. Default: on for files and streams, off for displays. */
+  audio?: boolean;
+}
+
+/** A video being sent into the call. */
+export class VideoStream {
+  /** @internal */
+  constructor(protected readonly connection: VoiceConnection, protected readonly handle: number) {}
+  /** @internal */
+  protected v(method: string, args: Record<string, unknown> = {}, data?: Buffer) {
+    return call(this.connection.channel.client._native(), method, { handle: this.handle, ...args }, data);
+  }
+  /** Whether the source has finished (a file ended, a stream dropped), and how many frames went out. */
+  async status(): Promise<{ ended: boolean; framesSent: number }> {
+    const r = (await this.v("video_status")).value;
+    return { ended: r.ended, framesSent: r.frames_sent };
+  }
+  /** Resolves when the source ends or the video is stopped. */
+  async ended(): Promise<void> {
+    while (!(await this.status().catch(() => ({ ended: true }))).ended) await new Promise((r) => setTimeout(r, 1000));
+  }
+  /** Stop sending. */
+  async stop(): Promise<void> {
+    await this.v("video_stop").catch(() => undefined);
+  }
+}
+
+/** A camera the program draws: `push()` each picture, at whatever rate it renders (up to 30 a second). */
+export class Camera extends VideoStream {
+  /** @internal */
+  constructor(connection: VoiceConnection, handle: number, public readonly width: number, public readonly height: number) {
+    super(connection, handle);
+  }
+  /** Send one picture: RGBA (4 bytes a pixel, row by row) by default, or I420. False once stopped. */
+  async push(picture: Buffer | Uint8Array, format: "rgba" | "i420" = "rgba"): Promise<boolean> {
+    return (await this.v("video_push", { format }, Buffer.from(picture.buffer, picture.byteOffset, picture.byteLength))).value;
+  }
 }
 
 /** One speaker's audio frames. */
@@ -91,6 +137,25 @@ export class VoiceConnection extends EventEmitter {
   async setDeafened(on = true): Promise<void> {
     await this.v("voice_set_deafened", { on });
   }
+  /**
+   * Play a video as the bot's camera, with its sound. `source` is a file path, a stream URL
+   * (`srt://`, `rtmp://`, `rtsp://`, an HLS `.m3u8`), or an X display such as an Xvfb screen (`":99"`).
+   */
+  async playVideo(source: string, options: VideoOptions = {}): Promise<VideoStream> {
+    const r = await this.v("voice_play_video", { source, loop: options.loop ?? false, audio: options.audio });
+    return new VideoStream(this, r.value.video);
+  }
+  /** Like `playVideo`, but as a shared screen: sharper text, fewer frames. Good for a desktop or code. */
+  async shareScreen(source: string, options: VideoOptions = {}): Promise<VideoStream> {
+    const r = await this.v("voice_play_video", { source, screen: true, loop: options.loop ?? false, audio: options.audio });
+    return new VideoStream(this, r.value.video);
+  }
+  /** A camera you draw yourself (an avatar, a game, a renderer): `camera.push(rgba)` for each picture. Width and height must be even. */
+  async startCamera(width: number, height: number, options: { screen?: boolean } = {}): Promise<Camera> {
+    const r = await this.v("voice_start_camera", { width, height, screen: options.screen ?? false });
+    return new Camera(this, r.value.video, width, height);
+  }
+
   /** Hear the call: yields each speaker's PCM as it arrives. */
   async *listen(): AsyncGenerator<Speech> {
     for (;;) {

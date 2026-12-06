@@ -52,7 +52,7 @@ npm run build:native   # compiles the Rust addon (needs a Rust toolchain and cma
 npm run build          # compiles the TypeScript to dist/
 ```
 
-The native build needs [rustup](https://rustup.rs) and `cmake` (for the Opus voice codec). It produces
+The native build needs [rustup](https://rustup.rs) and `cmake` (for the Opus voice codec; OpenH264 for video builds from source too). It produces
 `native/vector_sdk_js.<platform>.node`, which the loader prefers over the prebuilt packages. Set
 `NAPI_RS_NATIVE_LIBRARY_PATH` to load an addon from somewhere else.
 
@@ -86,7 +86,7 @@ rejected with a message that says what to use instead.
 | Modals | questions asked in chat; `awaitModalSubmit` works |
 | Ephemeral replies | sent by DM |
 | Webhooks | `channel.createWebhook()` plus a Discord-compatible HTTP server |
-| Voice | `channel.join()` / `joinVoiceChannel()`; bots can also *listen* |
+| Voice | `channel.join()` / `joinVoiceChannel()`; bots can also *listen*, and send video (`playVideo`, `shareScreen`, `startCamera`) |
 | Custom emoji | equipped emoji packs: `client.emojis`, `:name:` and `<:name:id>` |
 | Permissions | Vector's 30 community permissions; Discord-only flags are always granted |
 
@@ -188,6 +188,39 @@ for await (const speech of connection.listen()) {                // bots can hea
   console.log(speech.userId, speech.pcm.length);
 }
 await connection.disconnect();
+```
+
+### Video: a camera or a shared screen
+
+Bots can send video into a voice channel too. Sources need `ffmpeg` on PATH.
+
+```js
+const connection = await voiceChannel.join();
+
+const video = await connection.playVideo("movie.mp4");          // as the bot's camera, with its sound
+await video.ended();                                            // or video.stop()
+
+await connection.playVideo("srt://0.0.0.0:9000?mode=listener"); // live streams: srt, rtmp, rtsp, HLS (e.g. from OBS)
+await connection.shareScreen(":99");                            // an Xvfb virtual desktop, sharp text
+await connection.playVideo("intro.mp4", { loop: true, audio: false });
+```
+
+Draw it yourself, for example an avatar, a game or a Live2D model rendered off-screen:
+
+```js
+const camera = await connection.startCamera(640, 360);          // even width and height
+setInterval(() => camera.push(renderRgba()), 1000 / 30);        // RGBA Buffer, 640*360*4 bytes; up to 30 a second
+```
+
+`playVideo` sends as a **camera**: smooth motion, best for videos, streams and avatars. `shareScreen` sends as a
+**screen**: sharper text at fewer frames a second, best for a desktop or code. The call adapts the size, frame rate and
+bitrate to each viewer's connection. A bot sends one video stream per call at a time.
+
+A virtual desktop for a bot on a server:
+
+```sh
+Xvfb :99 -screen 0 1280x720x24 &
+DISPLAY=:99 your-app &             # a browser, a game, any window
 ```
 
 ## Mini Apps (WebXDC)
