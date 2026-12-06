@@ -1,7 +1,9 @@
 """Live check of vector-sdk-py main: stereo music, camera video and Blossom server choice."""
 import asyncio
+import faulthandler
 import os
 import sys
+import time
 
 import vector
 
@@ -63,6 +65,23 @@ class Bot(vector.Client):
         await bot_test.send("✅ Python live test done")
 
 
+# If it stalls, show where: every Python thread's stack after 4 minutes (and again every 4 minutes).
+faulthandler.dump_traceback_later(240, repeat=True)
+T0 = time.monotonic()
+print("PY: starting, vector", getattr(vector, "__version__", "?"), flush=True)
+
+
+def beat():
+    while True:
+        time.sleep(30)
+        b = globals().get("bot")
+        print(f"PY: {time.monotonic() - T0:.0f}s, native={getattr(b, 'native', None) is not None}, "
+              f"ready={b.is_ready() if b else None}", flush=True)
+
+
+import threading  # noqa: E402
+
+threading.Thread(target=beat, daemon=True).start()
 bot = Bot()
 bot.failed = False
 bot.run(os.environ["VECTOR_NSEC"])

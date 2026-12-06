@@ -39,6 +39,7 @@ jobs:
           cd /tmp/py && maturin build --release -o /tmp/wheels
           pip install -q /tmp/wheels/*.whl
       - name: Live, JavaScript
+        if: ${{ !vars.PY_ONLY && !contains(github.event.head_commit.message, '[py-only]') }}
         env:
           VECTOR_NSEC: ${{ secrets.VECTOR_NSEC }}
           SDK_DIR: /tmp/js
@@ -47,9 +48,12 @@ jobs:
           set -o pipefail
           node live/js-live.cjs 2>&1 | grep -vE "SyncDMs|skipped: not connected"
       - name: Live, Python
+        timeout-minutes: 15
         env:
+          PYTHONUNBUFFERED: "1"
+          RUST_LOG: info
           VECTOR_NSEC: ${{ secrets.VECTOR_NSEC }}
           VECTOR_DATA_DIR: ${{ runner.temp }}/py-bot
         run: |
           set -o pipefail
-          python live/py-live.py 2>&1 | grep -vE "SyncDMs|skipped: not connected"
+          python -X faulthandler live/py-live.py 2>&1 | grep -vE "SyncDMs|skipped: not connected"
