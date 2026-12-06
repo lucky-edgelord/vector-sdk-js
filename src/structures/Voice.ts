@@ -133,6 +133,7 @@ export class Visualizer {
   }
   async stop(): Promise<void> {
     await this.v("visualizer_stop").catch(() => undefined);
+    this.connection._visualizerStopped(this);
   }
 }
 
@@ -249,6 +250,10 @@ export class VoiceConnection extends EventEmitter {
   /** The running visualizer, if any. */
   get currentVisualizer(): Visualizer | null {
     return this.visualizer;
+  }
+  /** @internal */
+  _visualizerStopped(v: Visualizer): void {
+    if (this.visualizer === v) this.visualizer = null;
   }
 
   /** Hear the call: yields each speaker's PCM as it arrives. */

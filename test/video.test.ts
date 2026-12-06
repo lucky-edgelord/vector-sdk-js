@@ -77,5 +77,8 @@ test("the visualizer starts with play() and follows its presets", async () => {
   assert.equal(await viz.setPreset("Heartbeat"), "Heartbeat");
   await connection.play("next.mp3", { visualizer: true });
   assert.equal(bot.calls.filter((c) => c.method === "voice_start_visualizer").length, 1, "one visualizer per call");
+  bot.handlers["visualizer_stop"] = () => null;
+  await viz.stop();
+  assert.equal(connection.currentVisualizer, null, "a stopped visualizer is forgotten");
   await client.destroy();
 });
